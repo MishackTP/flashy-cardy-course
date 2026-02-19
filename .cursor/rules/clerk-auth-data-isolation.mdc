@@ -50,6 +50,6 @@ const decks = await db.select().from(decksTable).where(eq(decksTable.userId, req
 
 ## Summary
 
-- **Auth:** Clerk only; get current user server-side from Clerk.
+- **Auth:** Clerk only; get current user server-side from Clerk..
 - **Isolation:** Every user-owned query must include a condition that restricts results to the authenticated user (e.g. `eq(decksTable.userId, userId)`).
 - **Child resources:** Enforce ownership via the parent (e.g. deck) before allowing access to cards or other children.
