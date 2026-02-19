@@ -9,9 +9,7 @@ This project uses **shadcn/ui** for all UI elements. shadcn/ui provides accessib
 
 If shadcn/ui is not initialized in the project, use the following command:```bash
 npx shadcn@latest init
-```
-
-## Installing ComponentsIf a particular component is not installed, use the following command to add it:```bash
+```## Installing ComponentsIf a particular component is not installed, use the following command to add it:```bash
 npx shadcn@latest add [component-name]
 ```**Examples:**
 - To install the button component: `npx shadcn@latest add button`
