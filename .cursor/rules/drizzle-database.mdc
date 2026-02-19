@@ -1,0 +1,42 @@
+---
+description: Database interactions must use Drizzle schema and queries
+alwaysApply: true
+---
+
+# Drizzle Database Rule
+
+All database access in this project **must** use the Drizzle ORM with the shared schema and query helpers. Do not introduce raw SQL, other ORMs, or ad-hoc table definitions.
+
+## Schema
+
+- **Source of truth:** [src/db/schema.ts](mdc:src/db/schema.ts)
+- Tables: `decksTable`, `cardsTable` (and any others defined there).
+- Import tables and types from `@/db/schema` or `./db/schema` as appropriate for the module.
+
+## Requirements
+
+1. **Use the schema:** All reads/writes must go through the exported tables (`decksTable`, `cardsTable`). Do not define duplicate or inline table schemas elsewhere.
+2. **Use Drizzle queries:** Use `db.select()`, `db.insert()`, `db.update()`, `db.delete()` and Drizzle operators from `drizzle-orm` (e.g. `eq`, `and`, `desc`) instead of raw SQL strings.
+3. **Single DB instance:** Use the project’s existing Drizzle instance (e.g. the one created in the app entrypoint); do not create a second global client or bypass it with raw drivers.
+
+## Examples
+
+```typescript
+// ✅ GOOD – schema + Drizzle API
+import { db } from "@/db";
+import { decksTable, cardsTable } from "@/db/schema";
+import { eq, and } from "drizzle-orm";
+
+const deck = await db.select().from(decksTable).where(eq(decksTable.id, id));
+await db.insert(cardsTable).values({ deckId, front, back });
+```
+
+```typescript
+// ❌ BAD – raw SQL
+const result = await sql`SELECT * FROM decks WHERE id = ${id}`;
+
+// ❌ BAD – ad-hoc or duplicate schema
+const myDecks = pgTable("decks", { ... });
+```
+
+When adding new entities or columns, define them in [src/db/schema.ts](mdc:src/db/schema.ts) and run migrations; then use those definitions for all database interactions.

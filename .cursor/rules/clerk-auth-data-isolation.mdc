@@ -1,0 +1,55 @@
+---
+description: Clerk authentication and user data isolation — users may only access their own data
+alwaysApply: true
+---
+
+# Clerk Auth & Data Isolation
+
+All authentication in this project is handled by **Clerk**. Users must only be able to access and modify **their own** data. Any data that does not belong to the authenticated user must be inaccessible.
+
+## Requirements
+
+1. **Resolve identity from Clerk:** Use Clerk’s APIs (e.g. `auth()` in server components, `getAuth()` in API routes) to obtain the current user’s ID. Never trust client-provided user IDs for authorization.
+2. **Scope all reads by `userId`:** When querying user-owned resources (e.g. [src/db/schema.ts](mdc:src/db/schema.ts) — `decksTable` has `userId`), always filter by the authenticated user’s ID. Do not return rows for other users.
+3. **Scope all writes by `userId`:** On insert, set `userId` (or equivalent) from the authenticated user. On update/delete, ensure the row belongs to that user before proceeding.
+4. **Child resources (e.g. cards):** Resources that belong to a parent (e.g. `cardsTable` → `deckId` → `decksTable`) must be gated by parent ownership: verify the deck (or other parent) belongs to the current user before allowing read/update/delete.
+
+## Examples
+
+```typescript
+// ✅ GOOD – resolve user from Clerk, then scope query
+import { auth } from "@clerk/nextjs/server";
+import { db } from "@/db";
+import { decksTable } from "@/db/schema";
+import { eq, and } from "drizzle-orm";
+
+const { userId } = await auth();
+if (!userId) return null; // or redirect/sign-in
+
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, userId));
+```
+
+```typescript
+// ✅ GOOD – update/delete only if resource belongs to user
+const [deck] = await db.select().from(decksTable).where(
+  and(eq(decksTable.id, deckId), eq(decksTable.userId, userId))
+);
+if (!deck) return null; // or 404 – do not expose existence to unauthorized user
+await db.update(decksTable).set({ name }).where(eq(decksTable.id, deck.id));
+```
+
+```typescript
+// ❌ BAD – no auth check; returns any user’s data
+const decks = await db.select().from(decksTable).where(eq(decksTable.id, deckId));
+```
+
+```typescript
+// ❌ BAD – trusting client-provided userId
+const decks = await db.select().from(decksTable).where(eq(decksTable.userId, request.body.userId));
+```
+
+## Summary
+
+- **Auth:** Clerk only; get current user server-side from Clerk.
+- **Isolation:** Every user-owned query must include a condition that restricts results to the authenticated user (e.g. `eq(decksTable.userId, userId)`).
+- **Child resources:** Enforce ownership via the parent (e.g. deck) before allowing access to cards or other children.

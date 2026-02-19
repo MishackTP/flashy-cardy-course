@@ -1,0 +1,97 @@
+---
+alwaysApply: true
+description: Server components for data, server actions for mutations, Zod validation for all inputs
+---
+# Server Data & Validation
+
+Data flow and validation in this project follow strict patterns. Do not bypass them.
+
+## Data Retrieval: Server Components Only
+
+- **All data fetching** (reads from the database or external APIs) must happen in **server components**.
+- Do not fetch data in client components for initial load; pass data from server components as props or load it via server-side APIs.
+- Use `async` server components and `await` Drizzle queries (or other data sources) directly in the component or in functions called from it.
+
+## Mutations: Server Actions Only
+
+- **All database writes** (inserts, updates, deletes) must be performed in **server actions** (functions with `"use server"`).
+- Do not perform mutations from client components via direct DB calls or ad-hoc API routes; always call server actions.
+- Server actions must resolve the current user from Clerk and scope all mutations by ownership (see [clerk-auth-data-isolation.mdc](mdc:.cursor/rules/clerk-auth-data-isolation.mdc)).
+
+## Validation: Zod + TypeScript Types
+
+- **All validation** of user/submitted data must be done with **Zod**.
+- **Every server action** that accepts input must:
+  1. Accept a **typed argument** (a plain object or known shape). **Do not use `FormData` as the parameter type.**
+  2. Run that input through a **Zod schema** and use the parsed result (e.g. `schema.parse(input)` or `schema.safeParse(input)`).
+  3. Use the parsed output for all subsequent logic (DB, redirects, etc.).
+
+## Examples
+
+```typescript
+// ✅ GOOD – server action with typed input and Zod
+"use server";
+import { z } from "zod";
+
+const createCardSchema = z.object({
+  deckId: z.string().uuid(),
+  front: z.string().min(1).max(500),
+  back: z.string().min(1).max(500),
+});
+
+export type CreateCardInput = z.infer<typeof createCardSchema>;
+
+export async function createCard(input: CreateCardInput) {
+  const parsed = createCardSchema.parse(input);
+  const { userId } = await auth();
+  if (!userId) throw new Error("Unauthorized");
+  await db.insert(cardsTable).values({
+    deckId: parsed.deckId,
+    front: parsed.front,
+    back: parsed.back,
+    userId,
+  });
+}
+```
+
+```typescript
+// ❌ BAD – FormData as type, no Zod
+export async function createCard(formData: FormData) {
+  const deckId = formData.get("deckId") as string;
+  await db.insert(cardsTable).values({ deckId, ... });
+}
+```
+
+```typescript
+// ✅ GOOD – server component fetching data
+export default async function DeckPage({ params }: { params: { id: string } }) {
+  const { userId } = await auth();
+  if (!userId) redirect("/sign-in");
+  const [deck] = await db.select().from(decksTable).where(
+    and(eq(decksTable.id, params.id), eq(decksTable.userId, userId))
+  );
+  if (!deck) notFound();
+  return <DeckView deck={deck} />;
+}
+```
+
+```typescript
+// ❌ BAD – client component fetching data directly
+"use client";
+export default function DeckPage({ id }: { id: string }) {
+  const [deck, setDeck] = useState(null);
+  useEffect(() => {
+    fetch(`/api/decks/${id}`).then(r => r.json()).then(setDeck);
+  }, [id]);
+  // ...
+}
+```
+
+## Summary
+
+| Concern           | Rule                                                |
+|------------------|-----------------------------------------------------|
+| Data retrieval   | Server components only                              |
+| Inserts/updates/deletes | Server actions only                         |
+| Validation       | Always Zod                                          |
+| Server action args | Typed (TS type), validated with Zod; never `FormData` |
